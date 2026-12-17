@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IP Geolocation and Network Mapper</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+  <style>
+    :root { --bg:#0f1624; --panel:#172236; --ink:#e8eef7; --muted:#9fb0c8; --accent:#1fc7a8; --err:#ff6b6b; --warn:#ffc857; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+    header { padding:20px 32px; border-bottom:1px solid #24324b; }
+    header h1 { margin:0; font-size:22px; color:var(--accent); }
+    header p { margin:4px 0 0; color:var(--muted); font-size:14px; }
+    main { padding:24px 32px; display:grid; gap:20px; }
+    form { display:flex; gap:12px; }
+    input[type=text] { flex:1; padding:10px 12px; border-radius:8px; border:1px solid #2c3d5c; background:var(--panel); color:var(--ink); font-size:15px; }
+    button { padding:10px 18px; border:0; border-radius:8px; background:var(--accent); color:#06231d; font-weight:600; cursor:pointer; }
+    .msg { padding:10px 14px; border-radius:8px; background:var(--panel); }
+    .msg.err { border-left:4px solid var(--err); }
+    .msg.note { border-left:4px solid var(--warn); }
+    table { width:100%; border-collapse:collapse; background:var(--panel); border-radius:8px; overflow:hidden; font-size:14px; }
+    th, td { padding:10px 12px; text-align:left; border-bottom:1px solid #24324b; }
+    th { background:#1d2b44; color:var(--muted); font-weight:600; }
+    td.ip { color:var(--accent); font-family: ui-monospace, Consolas, monospace; }
+    #map { height:420px; border-radius:8px; }
+    footer { padding:16px 32px; color:var(--muted); font-size:12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>IP Geolocation and Network Mapper</h1>
+    <p>Look up where a public IPv4 or IPv6 address is located. Leave the box empty to see this host's own addresses.</p>
+  </header>
+  <main>
+    <form method="post">
+      <input type="text" name="ips" value="{{ query }}" placeholder="e.g. 8.8.8.8, 1.1.1.1, 2001:4860:4860::8888">
+      <button type="submit">Look up</button>
+      <a href="/"><button type="button">My IPs</button></a>
+    </form>
+
+    {% for e in errors %}<div class="msg err">{{ e }}</div>{% endfor %}
+    {% for n in notes %}<div class="msg note">{{ n }}</div>{% endfor %}
+
+    {% if records %}
+    <table>
+      <thead><tr><th>IP address</th><th>Version</th><th>City</th><th>Region</th><th>Country</th><th>Lat, Long</th><th>Timezone</th><th>ISP / Org</th><th>ASN</th></tr></thead>
+      <tbody>
+      {% for r in records %}
+        <tr>
+          <td class="ip">{{ r.ip }}</td><td>{{ r.version }}</td><td>{{ r.city }}</td><td>{{ r.region }}</td>
+          <td>{{ r.country }}</td><td>{{ '%.4f'|format(r.latitude) }}, {{ '%.4f'|format(r.longitude) }}</td>
+          <td>{{ r.timezone }} ({{ r.utc_offset }})</td><td>{{ r.org }}</td><td>{{ r.asn }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <div id="map"></div>
+    {% endif %}
+  </main>
+  <footer>Runtime Rebels · IT26210 DEVASC · Data from ipify and ipapi.co · Map © OpenStreetMap contributors</footer>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script>
+    const records = {{ records|tojson }};
+    if (records.length) {
+      const map = L.map('map');
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 18, attribution: '&copy; OpenStreetMap contributors'
+      }).addTo(map);
+      const points = records.map(r => {
+        L.marker([r.latitude, r.longitude]).addTo(map)
+          .bindPopup(`<b>${r.ip}</b> (${r.version})<br>${r.city}, ${r.country}<br>${r.org}`);
+        return [r.latitude, r.longitude];
+      });
+      if (points.length === 1) { map.setView(points[0], 10); }
+      else { map.fitBounds(points, { padding: [40, 40] }); }
+    }
+  </script>
+</body>
+</html>
