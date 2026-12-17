@@ -15,10 +15,10 @@ Topic 5: GitHub-Triggered CI/CD Deployment Tracker.
 
 | Member | Agile role | Main work |
 | --- | --- | --- |
-| Myles Reyes | Scrum Leader | Sprints and backlog, unit tests and first Jenkins pipeline (#3), contributing guide (#5) |
+| Myles Reyes | Scrum Leader | Sprints and backlog, unit tests and first Jenkins pipeline (#3), review and merge of #14, #15 and #16 |
 | Angelo Juvida | Recorder | Project setup (#1), meeting records, README (#6), documentation |
-| Richard Aaron Almonte | Developer / CI-CD | Sample REST API app (#2), deployment tracker and Deploy stage (#4) |
-| Jzranil Ykoev Navarro | QA | Code review of the tracker (#4), API client error-message fix (#12) |
+| Richard Aaron Almonte | Developer / CI-CD | Sample REST API app (#2), deployment tracker and Deploy stage (#4), contributing guide (#5), clearer rate-limit errors (#12) |
+| Jzranil Ykoev Navarro | QA | Code review, failing-build demo |
 
 ## How it works
 
