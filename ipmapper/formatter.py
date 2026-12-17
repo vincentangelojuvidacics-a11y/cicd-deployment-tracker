@@ -18,7 +18,7 @@ COLUMNS = [
 
 def coordinates(record):
     """Format latitude and longitude to 4 decimal places (about 11 m)."""
-    return f"{record.latitude:.4f}, {record.longitude:.4f}"
+    return f"{record.latitude:.2f}, {record.longitude:.2f}"
 
 
 def build_table(records, title="IP Geolocation Results"):
