@@ -1,7 +1,9 @@
-// Declarative Jenkins pipeline for the IP Geolocation and Network Mapper.
-// Triggered by a GitHub push webhook (with SCM polling as a fallback for
-// lab networks where GitHub cannot reach Jenkins). Runs lint + unit tests,
-// publishes the JUnit report, and posts the result to Webex Teams.
+// GitHub-Triggered CI/CD Deployment Tracker (Runtime Rebels, IT26210 DEVASC).
+//
+// A GitHub push webhook starts this pipeline (SCM polling is the fallback for
+// lab networks that GitHub cannot reach). Jenkins lints and unit-tests the
+// codebase and deploys commits on main. The Python tracker (tracker/) then
+// records the build and posts the result to a Webex Teams space.
 //
 // Jenkins setup (one time):
 //   1. Install the Git, GitHub and JUnit plugins.
@@ -14,23 +16,31 @@ pipeline {
 
     triggers {
         githubPush()
-        pollSCM('H/5 * * * *')
+        pollSCM('* * * * *')
     }
 
     environment {
-        WEBEX_TOKEN   = credentials('webex-token')
-        WEBEX_ROOM_ID = credentials('webex-room-id')
+        WEBEX_TOKEN     = credentials('webex-token')
+        WEBEX_ROOM_ID   = credentials('webex-room-id')
+        // Outside the workspace so the history survives workspace clean-ups.
+        TRACKER_HISTORY = "${JENKINS_HOME}/tracker/build-history.json"
+        DEPLOY_DIR      = "${JENKINS_HOME}/deployments/ip-mapper"
     }
 
     stages {
         stage('Checkout') {
             steps {
+                script {
+                    env.CURRENT_STAGE = 'Checkout'
+                    env.DEPLOYED = 'false'
+                }
                 checkout scm
             }
         }
 
         stage('Set up Python') {
             steps {
+                script { env.CURRENT_STAGE = 'Set up Python' }
                 sh '''
                     python3 -m venv venv
                     . venv/bin/activate
@@ -42,12 +52,14 @@ pipeline {
 
         stage('Lint') {
             steps {
+                script { env.CURRENT_STAGE = 'Lint' }
                 sh '. venv/bin/activate && flake8'
             }
         }
 
         stage('Unit Tests') {
             steps {
+                script { env.CURRENT_STAGE = 'Unit Tests' }
                 sh '''
                     . venv/bin/activate
                     mkdir -p test-results
@@ -60,30 +72,37 @@ pipeline {
                 }
             }
         }
+
+        stage('Deploy') {
+            // Only commits on main are deployed; other branches stop after the tests.
+            when { expression { env.GIT_BRANCH == 'origin/main' || env.GIT_BRANCH == 'main' } }
+            steps {
+                script { env.CURRENT_STAGE = 'Deploy' }
+                sh '''
+                    rm -rf "$DEPLOY_DIR"
+                    mkdir -p "$DEPLOY_DIR"
+                    cp -r ipmapper requirements.txt "$DEPLOY_DIR"/
+                    git rev-parse HEAD > "$DEPLOY_DIR/DEPLOYED_COMMIT"
+                    # Smoke test: the deployed copy must import cleanly.
+                    cd "$DEPLOY_DIR"
+                    "$WORKSPACE/venv/bin/python" -c "import ipmapper; print('Deployed', ipmapper.__version__)"
+                '''
+                archiveArtifacts artifacts: 'ipmapper/**, requirements.txt', fingerprint: true
+                script { env.DEPLOYED = 'true' }
+            }
+        }
     }
 
     post {
-        success {
-            sh '''
-                . venv/bin/activate
-                python - <<'EOF'
-import os
-from ipmapper.webex import send_message
-send_message(
-    "**Build SUCCESS** :white_check_mark: cicd-deployment-tracker "
-    f"#{os.environ['BUILD_NUMBER']} on {os.environ.get('GIT_BRANCH', 'main')}\\n"
-    f"All unit tests passed. {os.environ['BUILD_URL']}"
-)
-EOF
-            '''
-        }
-        failure {
-            sh '''
-                curl -s -X POST https://webexapis.com/v1/messages \
-                  -H "Authorization: Bearer $WEBEX_TOKEN" \
-                  -H "Content-Type: application/json" \
-                  -d "{\\"roomId\\": \\"$WEBEX_ROOM_ID\\", \\"markdown\\": \\"**Build FAILED** :x: cicd-deployment-tracker #$BUILD_NUMBER. Check $BUILD_URL\\"}"
-            '''
+        always {
+            withEnv(["BUILD_STATUS=${currentBuild.currentResult}"]) {
+                sh '''
+                    FLAGS=""
+                    if [ "$DEPLOYED" = "true" ]; then FLAGS="--deployed"; fi
+                    if [ -x venv/bin/python ]; then PY=venv/bin/python; else PY=python3; fi
+                    $PY -m tracker notify --status "$BUILD_STATUS" --stage "$CURRENT_STAGE" $FLAGS || true
+                '''
+            }
         }
     }
 }
