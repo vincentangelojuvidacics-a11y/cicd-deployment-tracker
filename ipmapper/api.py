@@ -60,6 +60,20 @@ def validate_public_ip(value):
     return str(addr)
 
 
+def _rate_limit_message(url, response):
+    """Explain an HTTP 429 reply: which service refused and when to retry."""
+    host = url.split("/")[2]
+    wait = response.headers.get("Retry-After")
+    if isinstance(wait, str) and wait.strip().isdigit():
+        when = f"in {wait.strip()} seconds"
+    else:
+        when = "in a minute or two"
+    return (
+        f"{host} rate limit reached (HTTP 429): too many lookups from this "
+        f"network. Try again {when}."
+    )
+
+
 def _get_json(url):
     """GET a URL and return its JSON body, raising GeoLookupError on failure."""
     try:
@@ -68,7 +82,7 @@ def _get_json(url):
         raise GeoLookupError(f"Network error calling {url}: {exc}")
 
     if response.status_code == 429:
-        raise GeoLookupError("Rate limit reached (HTTP 429). Try again later.")
+        raise GeoLookupError(_rate_limit_message(url, response))
     if response.status_code != 200:
         raise GeoLookupError(f"{url} returned HTTP {response.status_code}")
 
